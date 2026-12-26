@@ -67,10 +67,11 @@ public struct TripStore: Sendable {
     /// Newest first. A folder that cannot be read is left alone.
     public func all() -> [TripInfo] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.compactMap(UUID.init).compactMap { id in
-            (try? Data(contentsOf: file(id, "trip.json"))).flatMap { try? JSONDecoder().decode(TripInfo.self, from: $0) }
-        }
-        .sorted { $0.start > $1.start }
+        return names.compactMap(UUID.init).compactMap(trip).sorted { $0.start > $1.start }
+    }
+
+    public func trip(_ id: UUID) -> TripInfo? {
+        (try? Data(contentsOf: file(id, "trip.json"))).flatMap { try? JSONDecoder().decode(TripInfo.self, from: $0) }
     }
 
     /// The samples between start and end. A trip that was never closed has no end yet.
