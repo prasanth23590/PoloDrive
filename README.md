@@ -11,7 +11,7 @@ Phase 1, recording: written. Waiting for the first drives.
 
 ## Install
 
-Codemagic, workflow **iPhone app**, makes `PoloDrive-unsigned.ipa`. Install it with Sideloadly, exactly as for the bike app: same Apple ID every time,
+The newest green **Build** run under Actions on GitHub has `PoloDrive-unsigned.ipa`. (`codemagic.yaml` can make it too, if billing is on there.) Install it with Sideloadly, exactly as for the bike app: same Apple ID every time,
 **Use automatic bundle ID** left as it was the first time. Or on a Mac:
 
 ```bash
@@ -44,5 +44,5 @@ battery use shows only on a drive without the cable, started by hand.
 swift test
 ```
 
-`Sources/TripCore` holds everything that can be tested without a phone and also runs on Linux. `App/` compiles only on a Mac. The Codemagic workflow
-**Simulator check** takes pictures and records a simulated drive with a kill in the middle.
+`Sources/TripCore` holds everything that can be tested without a phone and also runs on Linux. `App/` compiles only on a Mac. The job
+**Screens and a simulated drive** takes pictures and records a simulated drive with a kill in the middle.

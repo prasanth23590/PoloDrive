@@ -1,0 +1,68 @@
+name: Build
+
+# Mac builds cost nothing in a public repository. In a private one they cost money, so the jobs skip themselves there.
+on:
+  public:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["App/**", "Sources/**", "Tests/**", "tools/simulator.sh", "tools/check_symbols.py", "Package.swift", "project.yml", ".github/workflows/build.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Tests and unsigned .ipa
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tests
+        run: |
+          set -o pipefail
+          python3 tools/check_symbols.py
+          swift test 2>&1 | tail -40
+      - name: Build for iPhone (unsigned, Sideloadly signs it with your Apple ID)
+        run: |
+          command -v xcodegen >/dev/null || brew install -q xcodegen
+          sed -i '' "s/CURRENT_PROJECT_VERSION: .*/CURRENT_PROJECT_VERSION: \"${{ github.run_number }}\"/" project.yml
+          xcodegen generate
+          xcodebuild -version
+          xcodebuild -project PoloDrive.xcodeproj -scheme PoloDrive -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1 \
+            || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
+          grep -E "warning:" build.log | grep App/Sources | sort -u | head -30 || true
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/PoloDrive.app Payload/
+          zip -qr PoloDrive-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PoloDrive-unsigned-ipa
+          path: PoloDrive-unsigned.ipa
+          retention-days: 30
+
+  simulator:
+    name: Screens and a simulated drive
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          command -v xcodegen >/dev/null || brew install -q xcodegen
+          xcodegen generate
+          bash tools/simulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator
+          path: |
+            shots
+            drive.log
+          retention-days: 14
