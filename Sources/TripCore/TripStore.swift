@@ -10,6 +10,8 @@ public struct TripInfo: Codable, Equatable, Identifiable, Sendable {
     public var name: String?, startPlace: String?, endPlace: String?
     /// `Car.id`. None for trips from before there was a choice.
     public var car: String?
+    /// Somebody else drove. The trip stays, but does not count.
+    public var passenger: Bool?
 
     public var duration: TimeInterval { (end ?? start).timeIntervalSince(start) }
 }

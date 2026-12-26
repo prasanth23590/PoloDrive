@@ -25,6 +25,14 @@ for mode in light dark; do
 done
 stop
 
+echo "--- a drive that nothing announces: the app must notice it by itself"
+DATA="$(xcrun simctl get_app_container "$UDID" "$BID" data)/Library/Application Support/PoloDrive"
+xcrun simctl location "$UDID" set 12.9756,77.6068; open_app; sleep 5; xcrun simctl launch "$UDID" com.apple.Preferences > /dev/null; sleep 5
+xcrun simctl location "$UDID" start --speed=20 --interval=1 12.9756,77.6068 12.9760,77.6500 12.9900,77.6600
+sleep 150; cp "$DATA/state.log" detect.log; cat detect.log
+grep -q "DRIVE found" detect.log && echo "undeclared drive: noticed" || echo "undeclared drive: NOT noticed"
+xcrun simctl location "$UDID" clear; stop; rm -rf "$DATA"
+
 echo "--- a drive of about 2.5 minutes, east through Bengaluru at 15 m/s"
 xcrun simctl location "$UDID" start --speed=15 --interval=1 12.9756,77.6068 12.9760,77.6500 12.9900,77.6600
 open_app -intent start; sleep 15; snap drive

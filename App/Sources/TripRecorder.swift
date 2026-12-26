@@ -1,3 +1,4 @@
+import AVFAudio
 import CoreLocation
 import CoreMotion
 import Observation
@@ -26,7 +27,8 @@ final class TripRecorder: NSObject {
     @ObservationIgnored private let library: TripLibrary
     @ObservationIgnored private var state = TripState()
     @ObservationIgnored private let manager = CLLocationManager()
-    /// Lets iOS launch the app again if it is ended during a trip. Its rough positions are not used.
+    /// Lets iOS wake or launch the app when the phone has moved: to go on with a trip that was cut off, and to notice a drive that nothing announced.
+    /// Its rough positions are not used.
     @ObservationIgnored private let guardian = CLLocationManager()
     @ObservationIgnored private let sensors = CMMotionManager()
     @ObservationIgnored private var background: CLBackgroundActivitySession?
@@ -38,6 +40,13 @@ final class TripRecorder: NSObject {
     /// Trips whose summary is being worked out, so that recovery does not touch them.
     @ObservationIgnored private var closing: Set<UUID> = []
     @ObservationIgnored private var bootTime = 0.0
+    /// Not nil while GPS runs for a moment to see whether this is a drive.
+    @ObservationIgnored private var watch: DriveWatch?
+    @ObservationIgnored private var watchClock: Task<Void, Never>?
+    @ObservationIgnored private var lastWatch = Date.distantPast
+    @ObservationIgnored private let activities = CMMotionActivityManager()
+    @ObservationIgnored private var carConnected = false
+    private(set) var motionAllowed = CMMotionActivityManager.authorizationStatus()
     /// iOS reports the kind of access a moment after launch.
     @ObservationIgnored private var accessKnown = false
 
@@ -54,6 +63,11 @@ final class TripRecorder: NSObject {
         access = manager.authorizationStatus
         precise = manager.accuracyAuthorization == .fullAccuracy
         UIDevice.current.isBatteryMonitoringEnabled = true
+        carConnected = Self.carPlayInUse
+        // Only looks at where sound goes. The app has no audio session of its own, so music and directions are left alone.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.audioRouteChanged() }
+        }
         // After a restart of the iPhone, files open only once it has been unlocked.
         NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -75,12 +89,14 @@ final class TripRecorder: NSObject {
             problem = "A trip could not be recorded (\(time)). \(access == .authorizedWhenInUse ? "Location access must be \u{201C}Always\u{201D} for trips that start by themselves." : "Location access is off.")"
             return false
         }
+        endWatch()
         handle(.start(source))
         return current != nil
     }
 
     func end(_ source: TripSource) {
         log.add("SIGNAL end, \(source.rawValue), \(phaseName)")
+        if source == .manual { UserDefaults.standard.set(Date.now, forKey: Self.stoppedKey) }
         handle(.end(source))
     }
 
@@ -98,8 +114,8 @@ final class TripRecorder: NSObject {
         log.add("NO position within \(Int(Date.now.timeIntervalSince(start))) s")
     }
 
-    private func handle(_ signal: TripState.Signal) {
-        for effect in state.handle(signal, at: .now) {
+    private func handle(_ signal: TripState.Signal, at time: Date = .now) {
+        for effect in state.handle(signal, at: time) {
             switch effect {
             case .begin(let source, let time): begin(source, at: time)
             case .finish(let time, let reason): finish(at: time, reason)
@@ -138,6 +154,7 @@ final class TripRecorder: NSObject {
         stopSensors()
         current = nil
         log.add("FINISH \(reason.rawValue), battery \(battery)")
+        watchParkingPlace()
         close(info, at: end, reason)
     }
 
@@ -201,7 +218,6 @@ final class TripRecorder: NSObject {
         // iOS accepts a new session only from the foreground. With "Always" access it is not needed.
         if UIApplication.shared.applicationState != .background { background = CLBackgroundActivitySession() }
         manager.startUpdatingLocation()
-        if access == .authorizedAlways { guardian.startMonitoringSignificantLocationChanges() }
         if sensors.isDeviceMotionAvailable {
             sensors.deviceMotionUpdateInterval = 1.0 / 25
             sensors.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
@@ -226,7 +242,6 @@ final class TripRecorder: NSObject {
         clock = nil
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
-        guardian.stopMonitoringSignificantLocationChanges()
         sensors.stopDeviceMotionUpdates()
         background?.invalidate()
         background = nil
@@ -235,9 +250,15 @@ final class TripRecorder: NSObject {
     }
 
     private func add(_ location: CLLocation) {
-        guard current != nil else { return }
         let fix = LocationSample(location)
+        if watch != nil { watch?.add(fix); return judgeWatch() }
+        guard current != nil else { return }
         if lastFix == nil { log.add("GPS first: \(location.describe)") }
+        record(fix)
+    }
+
+    private func record(_ fix: LocationSample) {
+        guard current != nil else { return }
         if let lastFix, fix.time.timeIntervalSince(lastFix.time) > 10 { log.add("SILENCE, no position for \(Int(fix.time.timeIntervalSince(lastFix.time))) s") }
         lastFix = fix
         newFixes.append(fix)
@@ -274,6 +295,102 @@ final class TripRecorder: NSObject {
         }
     }
 
+    // MARK: drives that nothing announced
+
+    static let detectKey = "detect.drives", stoppedKey = "stopped.by.hand"
+    private var detects: Bool { UserDefaults.standard.object(forKey: Self.detectKey) as? Bool ?? true }
+    private static var carPlayInUse: Bool { AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio } }
+    private var stoppedByHand: Date? { UserDefaults.standard.object(forKey: Self.stoppedKey) as? Date }
+
+    /// Asks iOS to wake the app when the phone moves. Costs next to nothing, because it uses the mobile network and not GPS.
+    func updateGuardian() {
+        if access == .authorizedAlways, detects || current != nil { guardian.startMonitoringSignificantLocationChanges() }
+        else { guardian.stopMonitoringSignificantLocationChanges() }
+    }
+
+    /// Leaving the place where the car was left is the earliest sign of the next drive.
+    private func watchParkingPlace() {
+        guard access == .authorizedAlways, detects, let last = route.fixes.last else { return }
+        let region = CLCircularRegion(center: CLLocationCoordinate2D(last.point), radius: 150, identifier: "parked")
+        region.notifyOnEntry = false
+        guardian.startMonitoring(for: region)
+    }
+
+    /// CarPlay connecting shows in where sound goes, if the app happens to be running. Its end is not used: sound also moves for calls and headphones.
+    private func audioRouteChanged() {
+        let now = Self.carPlayInUse
+        guard now != carConnected else { return }
+        carConnected = now
+        log.add("AUDIO \(now ? "goes to" : "left") the car")
+        guard now, DriveWatch(since: .now, stoppedByHand: stoppedByHand).verdict(at: .now) != .notDriving else { return }
+        start(.shortcut)
+    }
+
+    /// GPS runs for up to a minute and a half. A trip starts only if it sees the car drive.
+    private func lookForDrive(_ why: String) {
+        guard detects, current == nil, watch == nil, access == .authorizedAlways, Date.now.timeIntervalSince(lastWatch) > 120 else { return }
+        var new = DriveWatch(since: .now, stoppedByHand: stoppedByHand)
+        guard new.verdict(at: .now) == .waiting else { return }
+        new.activity = nil
+        watch = new
+        lastWatch = .now
+        log.add("LOOKING for a drive, \(why)")
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Look for a drive")
+        manager.allowsBackgroundLocationUpdates = true
+        manager.startUpdatingLocation()
+        watchClock = Task { [weak self] in
+            defer { UIApplication.shared.endBackgroundTask(task) }
+            while !Task.isCancelled, self?.watch != nil {
+                if let activity = await self?.recentActivity() { self?.watch?.activity = activity }
+                self?.judgeWatch()
+                try? await Task.sleep(for: .seconds(10))
+            }
+        }
+    }
+
+    private func judgeWatch() {
+        guard let watch else { return }
+        switch watch.verdict(at: .now) {
+        case .waiting: break
+        case .notDriving:
+            log.add("NO drive, \(watch.fixes.count) positions")
+            endWatch()
+            manager.stopUpdatingLocation()
+            manager.allowsBackgroundLocationUpdates = false
+        case .driving(let since):
+            carConnected = Self.carPlayInUse
+            log.add("DRIVE found, CarPlay \(carConnected ? "connected" : "not connected")")
+            endWatch()
+            handle(.start(carConnected ? .shortcut : .automatic), at: since)
+            // What the look has seen is the beginning of the trip.
+            for fix in watch.fixes where fix.time >= since { record(fix) }
+        }
+    }
+
+    private func endWatch() {
+        watchClock?.cancel()
+        watchClock = nil
+        watch = nil
+    }
+
+    /// The latest thing the phone was sure of in the past five minutes.
+    private func recentActivity() async -> DriveWatch.Activity? {
+        guard CMMotionActivityManager.isActivityAvailable(), CMMotionActivityManager.authorizationStatus() == .authorized else { return nil }
+        return await withCheckedContinuation { answer in
+            activities.queryActivityStarting(from: .now.addingTimeInterval(-300), to: .now, to: .main) { list, _ in
+                let sure = (list ?? []).last { $0.confidence != .low && ($0.automotive || $0.walking || $0.running || $0.cycling) }
+                answer.resume(returning: sure.map { $0.automotive ? .automotive : $0.cycling ? .cycling : .walking })
+            }
+        }
+    }
+
+    /// iOS has no function that only asks. The first question about past activities brings up the prompt.
+    func askForMotion() {
+        activities.queryActivityStarting(from: .now.addingTimeInterval(-60), to: .now, to: .main) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.motionAllowed = CMMotionActivityManager.authorizationStatus() }
+        }
+    }
+
     // MARK: access
 
     func askForAccess() {
@@ -289,7 +406,14 @@ final class TripRecorder: NSObject {
 
 extension TripRecorder: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        MainActor.assumeIsolated { if manager === self.manager { locations.forEach(add) } }
+        MainActor.assumeIsolated {
+            if manager === self.manager { locations.forEach(add) }
+            // The first answer is often an old position from the memory of the iPhone.
+            else if let last = locations.last, last.timestamp.timeIntervalSinceNow > -60 { lookForDrive("the phone moved") }
+        }
+    }
+    nonisolated func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
+        MainActor.assumeIsolated { lookForDrive("left the parking place") }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         // "Unknown" only means "not yet".
@@ -304,7 +428,7 @@ extension TripRecorder: CLLocationManagerDelegate {
             access = status
             precise = full
             accessKnown = true
-            if current != nil, status == .authorizedAlways { guardian.startMonitoringSignificantLocationChanges() }
+            updateGuardian()
         }
     }
 }

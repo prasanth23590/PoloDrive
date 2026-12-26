@@ -1,4 +1,5 @@
 import CoreLocation
+import CoreMotion
 import SwiftUI
 import TripCore
 
@@ -10,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(SetupStatus.startSeen) private var startSeen: Double = 0
     @AppStorage(SetupStatus.endSeen) private var endSeen: Double = 0
     @AppStorage(CarChoice.key) private var chosen = Car.standard.id
+    @AppStorage(TripRecorder.detectKey) private var detects = true
     @State private var shared: SharedFile?
     @State private var exporting = false
     @State private var problem: String?
@@ -21,14 +23,18 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { CarView() } label: { LabeledContent("Your Car", value: Car.with(id: chosen).model) }
                 }
-                Section("Automatic trips") {
+                Section {
                     NavigationLink("Set Up CarPlay Automations") { AutomationSetupView() }
                     row("Start Trip last ran", seen(startSeen), good: startSeen > 0)
                     row("End Trip last ran", seen(endSeen), good: endSeen > 0)
+                    Toggle("Detect Drives Without CarPlay", isOn: $detects).onChange(of: detects) { recorder.updateGuardian() }
+                } header: { Text("Automatic trips") } footer: {
+                    Text("Notices a drive after some hundred metres, so its beginning is missing. It also notices taxis: mark those with \u{201C}I wasn\u{2019}t driving\u{201D} in the trip\u{2019}s menu.")
                 }
                 Section {
                     row("Location", recorder.access.name.capitalized, good: recorder.access == .authorizedAlways)
                     row("Precise location", recorder.precise ? "On" : "Off", good: recorder.precise)
+                    row("Motion", recorder.motionAllowed == .authorized ? "On" : "Off", good: recorder.motionAllowed == .authorized)
                     Button("Open iPhone Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
                 } header: { Text("Permissions") } footer: {
                     Text("Trips that start by themselves need \u{201C}Always\u{201D}. iOS asks again from time to time whether to keep it.")

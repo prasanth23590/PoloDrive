@@ -1,4 +1,5 @@
 import CoreLocation
+import CoreMotion
 import SwiftData
 import SwiftUI
 import TripCore
@@ -20,6 +21,9 @@ struct HomeView: View {
                         Button { recorder.start(.manual) } label: { Label("Start a Trip", systemImage: "record.circle").frame(maxWidth: .infinity) }
                             .secondaryAction()
                             .disabled(![.authorizedAlways, .authorizedWhenInUse].contains(recorder.access))
+                        if recorder.access == .authorizedAlways {
+                            Text("Trips start by themselves. This button is only for when one doesn\u{2019}t.").font(.app(.footnote)).foregroundStyle(.secondary)
+                        }
                     }
                     if let last = trips.first {
                         section("Last Trip")
@@ -99,7 +103,7 @@ struct HomeView: View {
 
     private var week: some View {
         let from = Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
-        let mine = trips.filter { $0.start >= from }
+        let mine = trips.filter { $0.start >= from && !$0.passenger }
         return HStack(spacing: 14) {
             Figure(value: TripText.distance(mine.reduce(0) { $0 + $1.distance }), label: "driven").frame(maxWidth: .infinity, alignment: .leading)
             Figure(value: TripText.duration(mine.reduce(0) { $0 + $1.duration }), label: "on the road").frame(maxWidth: .infinity, alignment: .leading)
@@ -143,6 +147,9 @@ struct SetupCard: View {
             return ("location.slash", "Location Is Off", "Without it nothing can be recorded.", AnyView(settingsButton))
         default:
             if !recorder.precise { return ("location.fill", "Turn On Precise Location", "Without it, positions are off by kilometres.", AnyView(settingsButton)) }
+            if recorder.motionAllowed == .notDetermined {
+                return ("figure.walk.motion", "Allow Motion", "It tells driving from walking and cycling, for drives without CarPlay.", AnyView(Button("Continue") { recorder.askForMotion() }))
+            }
             if startSeen == 0 {
                 return ("car.fill", "Start With CarPlay", "Two short automations start and end your trips. It takes a few minutes, once.", AnyView(NavigationLink("Show Me How") { AutomationSetupView() }))
             }

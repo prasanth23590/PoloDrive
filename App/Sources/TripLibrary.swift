@@ -22,6 +22,8 @@ final class Trip {
     var name: String?
     var startPlace: String?
     var endPlace: String?
+    /// Somebody else drove. Shown, but not counted.
+    var passenger: Bool = false
 
     init(_ info: TripInfo) {
         let s = info.summary ?? TripSummary()
@@ -37,7 +39,10 @@ final class Trip {
         name = info.name
         startPlace = info.startPlace
         endPlace = info.endPlace
+        passenger = info.passenger ?? false
     }
+
+    var wasDetected: Bool { source == TripSource.automatic.rawValue }
 
     var duration: TimeInterval { end.timeIntervalSince(start) }
 
@@ -101,6 +106,14 @@ final class TripLibrary {
         info.name = name.isEmpty ? nil : name
         guard (try? store.save(info)) != nil else { return }
         trip.name = info.name
+        save()
+    }
+
+    func setPassenger(_ trip: Trip, _ passenger: Bool) {
+        guard var info = store.trip(trip.id) else { return }
+        info.passenger = passenger ? true : nil
+        guard (try? store.save(info)) != nil else { return }
+        trip.passenger = passenger
         save()
     }
 

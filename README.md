@@ -11,6 +11,8 @@ Phase 1, recording: built and tested (64 tests, and a simulated drive with the a
 
 Car picture for Phase 5: in work, see `tools/car`.
 
+Phase 2, automatic trips: built. To be proven by five drives in a row without touching the phone.
+
 ## Install
 
 The newest green **Build** run under Actions on GitHub has `PoloDrive-unsigned.ipa`. (`codemagic.yaml` can make it too, if billing is on there.) Install it with Sideloadly, exactly as for the bike app: same Apple ID every time,

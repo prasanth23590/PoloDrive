@@ -65,4 +65,5 @@ jobs:
           path: |
             shots
             drive.log
+            detect.log
           retention-days: 14

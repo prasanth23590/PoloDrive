@@ -13,7 +13,7 @@ def fade(im):
 for view, (points, side) in SIZE.items():
     ims = {m: fade(Image.open(pathlib.Path(sys.argv[1]) / "final" / f"{view}-{m}.png").convert("RGBA")) for m in ("light", "dark")}
     a = np.asarray(ims["light"].getchannel("A")); solid = Image.fromarray(np.where(a > 235, 255, 0).astype("uint8")).getbbox(); w, h = ims["light"].size
-    mx, my = (0, 0) if view == 'top' else (int((solid[2] - solid[0]) * .035), int((solid[3] - solid[1]) * .05)); box = (max(solid[0] - mx, 0), max(solid[1] - my, 0), min(solid[2] + mx, w), min(solid[3] + my * 2, h))
+    mx, my = (0, 0) if view == 'top' else (int((solid[2] - solid[0]) * (.10 if view == 'side' else .035)), int((solid[3] - solid[1]) * .05)); box = (max(solid[0] - mx, 0), max(solid[1] - my, 0), min(solid[2] + mx, w), min(solid[3] + my * 2, h))
     d = folder / f"{view}.imageset"; d.mkdir(exist_ok=True); images = []
     for m, im in ims.items():
         im = im.crop(box)

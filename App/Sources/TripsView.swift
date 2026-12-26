@@ -20,6 +20,7 @@ struct TripRow: View {
                 Text("\(TripText.distance(trip.distance)) \u{00B7} \(TripText.duration(trip.duration))").font(.app(.subheadline)).foregroundStyle(.secondary).monospacedDigit()
                 HStack(spacing: 6) {
                     Text(trip.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
+                    if trip.passenger { Label("Not driving", systemImage: "person.fill") } else if trip.wasDetected { Label("Detected", systemImage: "sparkles") }
                     if trip.lostTime > 0 { Label("Incomplete", systemImage: "exclamationmark.triangle").foregroundStyle(Color.caution) }
                 }
                 .font(.app(.footnote)).foregroundStyle(.secondary)
@@ -77,7 +78,7 @@ struct TripsView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(month, format: .dateTime.month(.wide).year()).font(.app(.title3, .bold)).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Text(TripText.distance(mine.reduce(0) { $0 + $1.distance })).font(.app(.subheadline)).foregroundStyle(.secondary).monospacedDigit()
+                    Text(TripText.distance(mine.filter { !$0.passenger }.reduce(0) { $0 + $1.distance })).font(.app(.subheadline)).foregroundStyle(.secondary).monospacedDigit()
                 }
                 .listRowInsets(.init(top: 18, leading: 20, bottom: 4, trailing: 20)).listRowSeparator(.hidden).listRowBackground(Color.canvas)
                 ForEach(mine) { trip in
@@ -167,6 +168,7 @@ struct TripDetailView: View {
                 Button("Positions as CSV", systemImage: "tablecells") { share("csv") { store, _, trip in try Export.csv(store.fixes(trip)) } }
                 Button("Motion as CSV", systemImage: "waveform.path") { share("motion.csv") { store, _, trip in try Export.csv(store.motion(trip)) } }
             }
+            Button(trip.passenger ? "I Was Driving" : "I Wasn\u{2019}t Driving", systemImage: "person") { library.setPassenger(trip, !trip.passenger) }
             Button("Rename", systemImage: "pencil") { name = trip.name ?? ""; renaming = true }
             Button("Delete Trip", systemImage: "trash", role: .destructive) { confirmDelete = true }
         } label: { Label("More", systemImage: "ellipsis.circle") }
@@ -223,6 +225,8 @@ struct TripDetailView: View {
             Text(trip.title).font(.app(.title, .bold)).accessibilityAddTraits(.isHeader)
             Text("\(trip.start.formatted(.dateTime.weekday(.wide).day().month(.wide))), \((trip.start..<max(trip.start, trip.end)).formatted(date: .omitted, time: .shortened))")
                 .font(.app(.subheadline)).foregroundStyle(.secondary)
+            if trip.passenger { Text("You weren\u{2019}t driving. This trip doesn\u{2019}t count.").font(.app(.footnote)).foregroundStyle(Color.caution) }
+            else if trip.wasDetected { Text("Started by itself without CarPlay. If you weren\u{2019}t driving, say so in the menu above.").font(.app(.footnote)).foregroundStyle(.secondary) }
             if let car = info?.car.map({ Car.with(id: $0) }) { Text("\(car.name), \(car.details)").font(.app(.footnote)).foregroundStyle(.secondary) }
             legend.padding(.top, 6)
         }

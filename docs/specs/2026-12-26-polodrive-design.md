@@ -41,10 +41,14 @@ GPS alone means no signal (a tunnel, a basement).
 - `Sources/TripCore` (pure Swift, runs on Linux): samples and their file format, trip state machine, quality rules, summary, gaps, recovery, export.
 - `App/`: sensors, storage index, intents, screens. As thin as possible, because it can only be compiled on a Mac and proven on the phone.
 
-## Known question for Phase 2
+## Phase 2: drives that nothing announced
 
-If the car stands for 10 minutes with CarPlay still connected, the trip ends. Driving on sends no new CarPlay signal. The fallback has to catch this
-(audio route still `.carAudio` and movement: start a new trip).
+- iOS wakes the app after some hundred metres (significant change) or when the phone leaves the last parking place (region of 150 m). GPS then runs for up
+  to 90 seconds. A trip starts only if GPS sees the car drive (`DriveWatch`), so no parked phone can start one. Marked as detected.
+- This also covers standing for 10 minutes with CarPlay connected: the trip ends, and driving on starts a new one.
+- After Stop by hand nothing starts by itself for 30 minutes. A CarPlay automation still does.
+- Sound going to `.carAudio` starts a trip if the app is running. Sound leaving the car ends nothing, because calls and headphones move it too.
+- "I wasn't driving" keeps the trip but does not count it.
 
 ## Phases
 

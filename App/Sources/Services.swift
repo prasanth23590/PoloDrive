@@ -39,6 +39,7 @@ final class Services {
         Demo.fill(store)
         #endif
         recorder.recover()
+        recorder.updateGuardian()
         library.sync()
     }
 }
