@@ -1,11 +1,11 @@
-"""The 16-inch "Portago" wheel with a 195/55 R16 tyre, all in gloss black. Shape from Volkswagen India's brochure of January 2021, page 10."""
+"""The 16-inch "Portago" wheel with a 195/55 R16 tyre. Alloy and logo are painted black on the owner's car. Shape from Volkswagen India's brochure of January 2021, page 10."""
 from core import *
 
 RIM = 16 * .0254 / 2; WIDTH = .195; RADIUS = RIM + WIDTH * .55      # 310 mm
 
 def materials():
     return dict(black=mat("wheel black", (.006, .006, .007), .16, coat=1.), rubber=mat("rubber", (.012, .012, .013), .62), steel=mat("disc", (.42, .42, .43), .32, 1.),
-                cast=mat("caliper", (.18, .18, .19), .5, .8), dark=mat("inside", (.004, .004, .004), .8), emblem=mat("emblem", (.55, .55, .57), .22, 1.))
+                cast=mat("caliper", (.18, .18, .19), .5, .8), dark=mat("inside", (.004, .004, .004), .8), emblem=mat("emblem", (.030, .030, .032), .30, coat=.6))
 
 def place(obs, c, side):
     """The wheel is built around the origin with its face towards +y. All four are the same part, so the other side is turned, not mirrored."""
