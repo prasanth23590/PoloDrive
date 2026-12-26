@@ -4,8 +4,14 @@ public struct GeoPoint: Hashable, Codable, Sendable {
     public var latitude: Double, longitude: Double
     public init(_ latitude: Double, _ longitude: Double) { self.latitude = latitude; self.longitude = longitude }
 
-    /// Metres.
-    public func distance(to other: GeoPoint) -> Double { 0 }
+    /// Metres. Uses the curvature of the WGS84 ellipsoid at this latitude, so it is exact to centimetres over the distances between fixes.
+    public func distance(to other: GeoPoint) -> Double {
+        let radians = Double.pi / 180, middle = (latitude + other.latitude) / 2 * radians
+        let a = 6_378_137.0, e2 = 0.006_694_379_990_14, w = 1 - e2 * sin(middle) * sin(middle)
+        let north = (other.latitude - latitude) * radians * a * (1 - e2) / (w * w.squareRoot())
+        let east = (other.longitude - longitude) * radians * a / w.squareRoot() * cos(middle)
+        return (north * north + east * east).squareRoot()
+    }
 }
 
 /// One GPS fix as Core Location reported it, good or bad. Metres, m/s, degrees; negative accuracies mean "invalid".
