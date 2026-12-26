@@ -54,14 +54,22 @@ public struct TripStore: Sendable {
         trip.end = end
         trip.reason = reason
         trip.endingSince = nil
-        let summary = Route(try fixes(trip)).summary(from: trip.start, to: end, motion: try motion(trip).map(\.time))
-        guard summary.distance >= Self.leastDistance, trip.duration >= Self.leastDuration else {
+        let recorded = try fixes(trip)
+        let summary = Route(recorded).summary(from: trip.start, to: end, motion: try motion(trip).map(\.time))
+        guard summary.distance >= Self.leastDistance || Self.wentSomewhere(recorded), trip.duration >= Self.leastDuration else {
             try delete(info.id)
             return .tooShort(summary)
         }
         trip.summary = summary
         try save(trip)
         return .kept(trip)
+    }
+
+    /// A distance of 0 can also mean that no fix was good enough to use. Such a trip is worth keeping, if only to find out why.
+    private static func wentSomewhere(_ fixes: [LocationSample]) -> Bool {
+        let known = fixes.filter { (0...200).contains($0.horizontalAccuracy) }
+        guard let first = known.first else { return false }
+        return known.contains { $0.point.distance(to: first.point) - $0.horizontalAccuracy - first.horizontalAccuracy >= leastDistance }
     }
 
     /// Newest first. A folder that cannot be read is left alone.

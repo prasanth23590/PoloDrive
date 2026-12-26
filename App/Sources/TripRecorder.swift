@@ -237,6 +237,7 @@ final class TripRecorder: NSObject {
     private func add(_ location: CLLocation) {
         guard current != nil else { return }
         let fix = LocationSample(location)
+        if lastFix == nil { log.add("GPS first: \(location.describe)") }
         if let lastFix, fix.time.timeIntervalSince(lastFix.time) > 10 { log.add("SILENCE, no position for \(Int(fix.time.timeIntervalSince(lastFix.time))) s") }
         lastFix = fix
         newFixes.append(fix)
@@ -308,10 +309,22 @@ extension TripRecorder: CLLocationManagerDelegate {
     }
 }
 
+private extension CLLocation {
+    var describe: String {
+        "accuracy \(horizontalAccuracy) m, speed \(speed) \u{00B1} \(speedAccuracy) m/s, course \(course) \u{00B1} \(courseAccuracy), \(Int(Date.now.timeIntervalSince(timestamp))) s old"
+    }
+}
+
 extension LocationSample {
     init(_ l: CLLocation) {
+        #if targetEnvironment(simulator)
+        // Simulated drives come with a speed but without its accuracy. On an iPhone that means "invalid", so this must stay in the simulator.
+        let speedAccuracy = l.speed >= 0 && l.speedAccuracy < 0 ? 1 : l.speedAccuracy
+        #else
+        let speedAccuracy = l.speedAccuracy
+        #endif
         self.init(time: l.timestamp, latitude: l.coordinate.latitude, longitude: l.coordinate.longitude, altitude: l.altitude, speed: l.speed, course: l.course,
-                  horizontalAccuracy: l.horizontalAccuracy, verticalAccuracy: l.verticalAccuracy, speedAccuracy: l.speedAccuracy, courseAccuracy: l.courseAccuracy)
+                  horizontalAccuracy: l.horizontalAccuracy, verticalAccuracy: l.verticalAccuracy, speedAccuracy: speedAccuracy, courseAccuracy: l.courseAccuracy)
     }
 }
 

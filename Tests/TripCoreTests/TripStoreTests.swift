@@ -57,6 +57,22 @@ final class TripStoreTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
     }
 
+    func testALongDriveWithUnusablePositionsIsNotThrownAway() throws {
+        // Every fix has a good position but an invalid speed, so none is used and the distance is 0. The car clearly went somewhere.
+        let info = try store.begin(.shortcut, at: at(0))
+        try record(info, drive(seconds: 300, speed: 15).map { var f = $0; f.speedAccuracy = -1; return f })
+        guard case .kept(let trip) = try store.finish(info, at: at(300), .disconnected) else { return XCTFail("thrown away") }
+        XCTAssertEqual(trip.summary?.rejected, 301)
+        XCTAssertEqual(try store.fixes(trip).count, 301)
+    }
+
+    func testAParkedPhoneWithWildPositionsIsStillTooShort() throws {
+        // Indoors: positions jump by a kilometre, and say themselves that they are that uncertain.
+        let info = try store.begin(.shortcut, at: at(0))
+        try record(info, (0...300).map { fix(Double($0), speed: -1, GeoPoint(12.9763 + ($0 % 20 == 0 ? 0.009 : 0), 77.5929), accuracy: 1200) })
+        guard case .tooShort = try store.finish(info, at: at(300), .disconnected) else { return XCTFail("kept") }
+    }
+
     func testATripThatCannotBeReadIsNotThrownAway() throws {
         let info = try store.begin(.shortcut, at: at(0))
         // Stands in for a file that iOS will not open, for example before the first unlock after a restart.
