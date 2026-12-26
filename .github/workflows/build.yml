@@ -19,8 +19,8 @@ jobs:
   app:
     name: Tests and unsigned .ipa
     if: ${{ !github.event.repository.private }}
-    runs-on: macos-26
-    timeout-minutes: 20
+    runs-on: macos-26-intel     # the Apple-chip ones are often all taken
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - name: Tests
@@ -50,8 +50,8 @@ jobs:
   simulator:
     name: Screens and a simulated drive
     if: ${{ !github.event.repository.private }}
-    runs-on: macos-26
-    timeout-minutes: 35
+    runs-on: macos-26-intel     # the Apple-chip ones are often all taken
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - run: |

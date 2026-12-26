@@ -4,7 +4,7 @@
 set -eu
 UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for r,v in sorted(d.items()) if 'iOS' in r for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]; print(c[-1]['udid'])")
 xcrun simctl boot "$UDID" & xcodebuild build -project PoloDrive.xcodeproj -scheme PoloDrive -configuration Debug \
-  -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > simulator-build.log 2>&1 \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO > simulator-build.log 2>&1 \
   || { grep -E "error:" simulator-build.log | sort -u | head -40; exit 1; }
 wait; xcrun simctl bootstatus "$UDID" > /dev/null
 BID=app.polodrive.personal
