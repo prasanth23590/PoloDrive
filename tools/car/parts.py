@@ -41,7 +41,7 @@ if _file.exists():
     a = max(o['HEAD'], key=lambda p: p[0]); w = np.array(o['BOWLS']); size = lambda q: float(np.hypot((q[2][0] - q[1][0]) / 2 / np.sqrt(2) * .5, 0) + (q[3][1] - q[4][1]) / 4); BOWLS = [(*w[0], size(w[:5])), (*w[5], size(w[5:]))]; FOOT = (o['FOOT_TOP'], o['FOOT_LOW']); top = np.array(o['HEAD'])[1:8]; BROW = (np.stack([top[:, 0], top[:, 1] - .003], 1), o['BROW_LOW'])
     f = o['FLAP']; FLAP = (f[0][0], f[0][1], (f[1][0] - f[0][0] + f[2][1] - f[0][1]) / 2); t = o['TOW']; TOW = (*t[0], abs(t[1][0] - t[0][0])); HANDLES = [((h[0][0] + h[1][0]) / 2, (h[0][1] + h[1][1]) / 2, (h[1][0] - h[0][0]) / 2) for h in (o['HANDLE_R'], o['HANDLE_F'])]; LOGO_F, LOGO_R = o['LOGOS'][0][1], o['LOGOS'][1][1]; PLATE_R = float(np.mean([p[1] for p in o['PLATE_REAR']]))
     low = [o['DOOR_REAR'][-1], o['DOOR_MID'][-1], o['DOOR_FRONT'][-1]]; gate = [p for p in o['GATE']][::-1]
-    SEAMS = dict(side=[o['DOOR_MID'], o['DOOR_REAR'] + low[1:], o['DOOR_FRONT'][::-1], o['NOSE_SEAM'], o['REAR_SEAM']], top=[o['BONNET'], SEAMS['top'][1]], rear=[gate + [mid(gate[-1][1])], [(b[1][0] - .012, b[1][1] - .012), (b[1][0] - .035, b[1][1] - .030), (.545, 1.012)]])
+    SEAMS = dict(side=[o['DOOR_MID'], o['DOOR_REAR'] + low[1:], o['DOOR_FRONT'][::-1], o['NOSE_SEAM'], o['REAR_SEAM']], top=[o['BONNET']], front=[[(g[0][0] + .012, g[0][1] + .006), (g[10][0], g[10][1] + .006), (-.02, g[11][1] + .006)]], rear=[gate + [mid(gate[-1][1])], [(b[1][0] - .012, b[1][1] - .012), (b[1][0] - .035, b[1][1] - .030), (.545, 1.012)]])
 
 def inside(u, v, poly):
     """Distance to an outline: above 0 inside."""
@@ -162,6 +162,7 @@ def build_parts():
     for l in SEAMS['side']: ribbon('gap', 'side', l)
     for l in SEAMS['top']: ribbon('gap', 'top', l)
     for l in SEAMS['rear']: ribbon('gap', 'rear', l)
+    for l in SEAMS.get('front', []): ribbon('gap', 'front', l)
     a = np.linspace(0, 2 * np.pi, 80, endpoint=False); before = len(MESHES); ribbon('flap', 'side', np.stack([FLAP[0] + FLAP[2] * np.cos(a), FLAP[1] + FLAP[2] * np.sin(a)], 1), .003, True, True); del MESHES[before]   # only on the right
     ribbon('tow', 'front', np.stack([TOW[0] + TOW[2] * np.cos(a), TOW[1] + TOW[2] * np.sin(a)], 1), .0022, True, True); del MESHES[-2]
     # logos: ring and letters, standing on the grille and on the tailgate
@@ -178,7 +179,8 @@ def build_parts():
     for kind, z0 in (('front', PLATE_F), ('rear', PLATE_R)):
         u, w = np.meshgrid(np.linspace(-.25, .25, 17), np.linspace(-.058, .058, 5)); s = 1 if kind == 'front' else -1; on = s * surface(kind, np.abs(u), z0 + w)[..., 0]
         lean = np.polyfit(w[:, 8], on[:, 8], 1)[0]; bent = on[2, 8] + lean * w + .55 * (on[2] - on[2, 8])[None]; x = s * (bent + (on - bent).max() + .004)     # leans and bends with the body, touching it
-        for g, m, h in ((1.0, 'platerim', 0), (.965, 'plate', .002)): sheet('plate', m, np.stack([x + s * h, u * g, z0 + w * (g if g == 1 else .90)], -1), False)
+        for gu, gw, m, h in ((1, 1, 'platerim', 0), (.985, .92, 'plate', .0015)):     # the white field lies in the plane of its frame
+            X = s * (on[2, 8] + lean * w * gw + .55 * (on[2] - on[2, 8])[None] + (on - bent).max() + .004) + s * h; sheet('plate', m, np.stack([X, u * gu, z0 + w * gw], -1), False)
     # handles
     for x0, z0, w in HANDLES:
         X = np.linspace(-w, w, 24); S = surface('side', x0 + X, np.full(24, z0 - .025 * X), 0); S[:, 1] = np.interp(X, [-w, w], S[[0, -1], 1]) - .004 + .021 * (1 - (np.abs(X) / w) ** 4); r = .0135 * (1 - .35 * (np.abs(X) / w) ** 3); G = tube(S, r, 14); G[..., 1] = S[:, None, 1] + (G[..., 1] - S[:, None, 1]) * .7; sheet('handle', 'paint', G, closed=True)
