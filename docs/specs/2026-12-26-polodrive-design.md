@@ -17,6 +17,7 @@ The owner's full brief is the source of truth. This note records what was decide
 | Manual Stop | Ends at once, no 3 minutes | The driver said so |
 | After a kill | Significant-location monitoring runs during a trip, so iOS can relaunch the app and the same trip continues | Standard location updates do not relaunch an app that was ended |
 | Source of truth | One folder per trip with its samples. SwiftData is the index and can be rebuilt from the folders | A damaged or changed database never costs a trip |
+| Other cars | A choice of the Volkswagens and Skodas on sale in India with the 1.0 and 1.5 TSI engines. Each trip keeps its car | Asked for on 26 December 2026. Only names, tank and rated mileage differ; recording does not depend on the car |
 | 3D model (Phase 5) | RealityKit | SceneKit is deprecated since iOS 26 |
 
 Gaps say why they happened: motion samples run without GPS, so a hole in both means the app was not running (a bug to chase), and a hole in

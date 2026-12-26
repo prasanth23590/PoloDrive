@@ -8,6 +8,8 @@ public struct TripInfo: Codable, Equatable, Identifiable, Sendable {
     public var endingSince: Date?
     public var end: Date?, reason: EndReason?, summary: TripSummary?
     public var name: String?, startPlace: String?, endPlace: String?
+    /// `Car.id`. None for trips from before there was a choice.
+    public var car: String?
 
     public var duration: TimeInterval { (end ?? start).timeIntervalSince(start) }
 }
@@ -24,8 +26,9 @@ public struct TripStore: Sendable {
 
     private func file(_ id: UUID, _ name: String) -> URL { folder.appendingPathComponent(id.uuidString).appendingPathComponent(name) }
 
-    public func begin(_ source: TripSource, at start: Date) throws -> TripInfo {
-        let info = TripInfo(id: UUID(), start: start, source: source)
+    public func begin(_ source: TripSource, at start: Date, car: String? = nil) throws -> TripInfo {
+        var info = TripInfo(id: UUID(), start: start, source: source)
+        info.car = car
         try FileManager.default.createDirectory(at: folder.appendingPathComponent(info.id.uuidString), withIntermediateDirectories: true)
         try save(info)
         return info

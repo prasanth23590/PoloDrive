@@ -7,6 +7,7 @@ struct HomeView: View {
     @Environment(TripRecorder.self) private var recorder
     @Environment(\.openURL) private var openURL
     @Query(sort: \Trip.start, order: .reverse) private var trips: [Trip]
+    @AppStorage(CarChoice.key) private var chosen = Car.standard.id
 
     var body: some View {
         NavigationStack {
@@ -51,8 +52,8 @@ struct HomeView: View {
                 .overlay(alignment: .topLeading) { status.padding(12) }
                 .clipShape(.rect(cornerRadius: 26, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                Text("Polo Highline Plus").font(.app(.title2, .bold))
-                Text("1.0 TSI, 6-speed manual").font(.app(.subheadline)).foregroundStyle(.secondary)
+                Text(Car.with(id: chosen).model).font(.app(.title2, .bold))
+                Text(Car.with(id: chosen).details).font(.app(.subheadline)).foregroundStyle(.secondary)
             }
         }
     }

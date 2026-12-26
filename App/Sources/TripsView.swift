@@ -204,6 +204,7 @@ struct TripDetailView: View {
             Text(trip.title).font(.app(.title, .bold)).accessibilityAddTraits(.isHeader)
             Text("\(trip.start.formatted(.dateTime.weekday(.wide).day().month(.wide))), \((trip.start..<max(trip.start, trip.end)).formatted(date: .omitted, time: .shortened))")
                 .font(.app(.subheadline)).foregroundStyle(.secondary)
+            if let car = info?.car.map({ Car.with(id: $0) }) { Text("\(car.name), \(car.details)").font(.app(.footnote)).foregroundStyle(.secondary) }
             legend.padding(.top, 6)
         }
     }

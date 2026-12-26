@@ -120,7 +120,7 @@ final class TripRecorder: NSObject {
 
     private func begin(_ source: TripSource, at time: Date) {
         do {
-            let info = try store.begin(source, at: time)
+            let info = try store.begin(source, at: time, car: CarChoice.id)
             current = info
             route = Route()
             log.add("BEGIN \(info.id), battery \(battery)")

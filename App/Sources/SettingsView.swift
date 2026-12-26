@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(Appearance.key) private var appearance = Appearance.system
     @AppStorage(SetupStatus.startSeen) private var startSeen: Double = 0
     @AppStorage(SetupStatus.endSeen) private var endSeen: Double = 0
+    @AppStorage(CarChoice.key) private var chosen = Car.standard.id
     @State private var shared: SharedFile?
     @State private var exporting = false
     @State private var problem: String?
@@ -17,6 +18,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    NavigationLink { CarView() } label: { LabeledContent("Your Car", value: Car.with(id: chosen).model) }
+                }
                 Section("Automatic trips") {
                     NavigationLink("Set Up CarPlay Automations") { AutomationSetupView() }
                     row("Start Trip last ran", seen(startSeen), good: startSeen > 0)
