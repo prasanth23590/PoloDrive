@@ -7,7 +7,9 @@ Decisions and why: [docs/specs](docs/specs/2026-12-26-polodrive-design.md).
 
 ## Status
 
-Phase 1, recording: written. Waiting for the first drives.
+Phase 1, recording: built and tested (64 tests, and a simulated drive with the app killed in the middle). Waiting for the first drives.
+
+Car picture for Phase 5: in work, see `tools/car`.
 
 ## Install
 
@@ -37,6 +39,16 @@ Before: Home > allow location, then "Always". Settings > Set Up CarPlay Automati
 
 Only the car can prove: recording with the phone locked, the start from the automation, motion data, battery use. With wired CarPlay the phone charges, so
 battery use shows only on a drive without the cable, started by hand.
+
+## The car picture
+
+`tools/car` builds my Polo as a smooth shape and renders it with Blender. The shape was fitted to photos: the outlines must agree, with the official length, width,
+height and wheelbase held fixed. The photos themselves are not in this repository, because they belong to others.
+
+```bash
+python3 tools/car/parts.py build/polo.npz 5
+blender --background --factory-startup --python tools/car/polo.py -- build/polo.npz build/hero.png hero 128
+```
 
 ## Work on it
 

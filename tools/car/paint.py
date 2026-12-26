@@ -3,7 +3,7 @@ from core import *
 
 def srgb(h): return tuple(((v / 12.92) if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for v in (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)))
 
-def lapiz(name="lapiz", deep="070F38", bright="16297F"):
+def lapiz(name="lapiz", deep="050B2C", bright="122270"):
     if name in MATS: return MATS[name]
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]; N = nt.nodes.new; K = nt.links.new
     # metallic paint is brighter where it faces the eye and darker towards the edges
