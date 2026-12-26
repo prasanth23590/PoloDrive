@@ -18,6 +18,16 @@ final class RouteTests: XCTestCase {
         }
     }
 
+    func testDirectionBetweenTwoPlaces() {
+        // The same points as above: 1000 m north, east and north-east by Vincenty's formula.
+        let here = GeoPoint(12.9763, 77.5929), north = GeoPoint(12.985339113, 77.5929), east = GeoPoint(12.976299837, 77.602117011), between = GeoPoint(12.982691537, 77.599417578)
+        XCTAssertEqual(here.direction(to: north), 0, accuracy: 0.05)
+        XCTAssertEqual(here.direction(to: east), 90, accuracy: 0.05)
+        XCTAssertEqual(here.direction(to: between), 45, accuracy: 0.05)
+        XCTAssertEqual(north.direction(to: here), 180, accuracy: 0.05)
+        XCTAssertEqual(east.direction(to: here), 270, accuracy: 0.05)
+    }
+
     func testKnownTrack() throws {
         let track = try KnownTrack.load()
         let s = Route(track.fixes).summary(from: track.fixes[0].time, to: track.fixes.last!.time, motion: [])

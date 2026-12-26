@@ -8,8 +8,14 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator as Curve, CubicSpline
 
 WB = 2.470
+SOFT = dict(TOP=.050, PLAN=.070, BELT=.060, FLOOR=.050, NOSE=.012, TAIL=.012, LEAN=.007)
+def soften():
+    """Rounds the joints of the curves off, each by the distance in SOFT. Reflections in the paint show every kink that the eye would not find."""
+    for n, w in SOFT.items():
+        c = globals()[n]; x = np.linspace(c.x[0], c.x[-1], 1200); h = x[1] - x[0]; k = np.exp(-.5 * (np.arange(-int(4 * w / h), int(4 * w / h) + 1) * h / w) ** 2); m = len(k) // 2
+        y = np.convolve(np.r_[2 * c(x[0]) - c(x[m:0:-1]), c(x), 2 * c(x[-1]) - c(x[-2:-m - 2:-1])], k / k.sum(), 'valid'); globals()[n] = s = CubicSpline(x, y); s.y = c.y; s.knots = c.x
 def curve(*p): p = np.array(list(p), float); c = Curve(p[:, 0], p[:, 1], extrapolate=True); c.y = p[:, 1]; return c
-def step(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+def step(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t ** 3 * (t * (6 * t - 15) + 10)     # no kink in the curvature, which paint would show
 def smin(a, b, k): h = np.maximum(k - np.abs(a - b), 0) / k; return np.minimum(a, b) - h * h * h * k / 6
 
 # top line along the middle of the car: roof, windscreen, bonnet
@@ -39,6 +45,8 @@ def use(values):
 _file = pathlib.Path(__file__).with_name("shape.json")
 if _file.exists() and not os.environ.get('UNFITTED'): use(json.loads(_file.read_text()))
 
+if not os.environ.get('UNFITTED'): soften()
+
 def arch(x, z):
     """Distance from the nearer wheel's middle, as a share of the wheel arch's radius."""
     front = np.hypot((x - WB) / .352, (z - .300) / .376); rear = np.hypot(x / .358, (z - .300) / .392); return np.minimum(front, rear)
@@ -47,6 +55,9 @@ def half_width(x, z):
     """From the middle of the car to its side."""
     h = z - (BELT(x) - 1.0) * step(.62, .90, z); s = PLAN(x) - LEAN(h) - .014 * (2 - step(.45, .75, np.abs(x)) - step(.45, .75, np.abs(x - WB)))
     s = s - K['narrow'] * (1 - step(-.35, .75, x)) * step(.92, 1.15, z)            # the glasshouse narrows towards the back
+    # a fold low in the doors: the panel draws in down to it, then turns out again
+    doors = step(.36, .56, x) * (1 - step(1.93, 2.09, x)); s = s - .0095 * doors * np.where(z > .418, 1 - step(.418, .66, z) ** .6, step(.345, .418, z) ** 1.3)
+    for u, w in ((.299, .876), (1.149, .821)): s = s - .011 * np.exp(-((x - u) / .048) ** 2 - ((z - w) / .033) ** 2)     # hollows behind the door handles
     a = arch(x, z); return s + (.010 * (1 - step(1.115, 1.165, a)) + .007 * (1 - step(1.15, 1.75, a))) * step(.24, .32, z), h, a   # a raised rim around the wheels
 
 def field(x, y, z):

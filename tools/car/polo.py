@@ -1,4 +1,4 @@
-"""blender --background --factory-startup --python polo.py -- <parts.npz> <out.png> <view> <samples> [percent] [clay]: loads what parts.py made, adds materials, wheels and light, renders."""
+"""blender --background --factory-startup --python polo.py -- <parts.npz> <out.png> <view> <samples> [percent] [clay] [dark]: loads what parts.py made, adds materials, wheels and light, renders."""
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).parent)); sys.dont_write_bytecode = True
 from core import *; from wheel import wheel, RADIUS; from paint import lapiz, srgb
 
@@ -42,20 +42,20 @@ def car(file, clay=False):
         for s in (1, -1): wheel((x, s * .728, RADIUS - .010), s, .35 * x + .2 * s)
     h = mat("hole", (.004, .004, .004)); box("under", (1.3, 0, .36), (2.0, 1.36, .20), h); [box("well", (x, 0, .48), (.80, 1.0, .56), h, bev=.05) for x in (0, 2.47)]
 
-def lights(view):
+def lights(view, dark=False):
     """The bike app's studio, scaled up to a car: a broad light from above, two strips along the sides, one from the front, a dark floor line for the reflections."""
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.use_denoising = True; sc.cycles.device = 'CPU'; sc.cycles.max_bounces = 10; sc.cycles.transparent_max_bounces = 24; sc.render.film_transparent = True; sc.view_settings.view_transform = 'Khronos PBR Neutral'; sc.view_settings.exposure = .25
     w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; nt = w.node_tree; bg = nt.nodes["Background"]; g, co, mp, ramp = [nt.nodes.new(n) for n in ("ShaderNodeTexGradient", "ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeValToRGB")]
     mp.inputs["Rotation"].default_value = (0, math.radians(90), 0); e = ramp.color_ramp.elements; e[0].color, e[1].color = (.20, .20, .21, 1), (.85, .88, .95, 1); e[0].position, e[1].position = .38, .9
-    nt.links.new(co.outputs["Generated"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], g.inputs["Vector"]); nt.links.new(g.outputs["Fac"], ramp.inputs["Fac"]); nt.links.new(ramp.outputs["Color"], bg.inputs["Color"]); bg.inputs["Strength"].default_value = .30
+    nt.links.new(co.outputs["Generated"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], g.inputs["Vector"]); nt.links.new(g.outputs["Fac"], ramp.inputs["Fac"]); nt.links.new(ramp.outputs["Color"], bg.inputs["Color"]); bg.inputs["Strength"].default_value = .12 if dark else .30
     def area(loc, size, power, at=(1.3, 0, .6), col=(1, 1, 1), shine=False):
-        l = bpy.data.lights.new("a", 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y = size; l.energy = power; l.color = col; o = bpy.data.objects.new("a", l); sc.collection.objects.link(o); o.location = loc; o.rotation_euler = (Vector(at) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); o.visible_camera = False; o.visible_glossy = shine; o.visible_diffuse = not shine; return o
+        l = bpy.data.lights.new("a", 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y = size; l.energy = power * (.62 if dark and not shine else 1); l.color = col; o = bpy.data.objects.new("a", l); sc.collection.objects.link(o); o.location = loc; o.rotation_euler = (Vector(at) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); o.visible_camera = False; o.visible_glossy = shine; o.visible_diffuse = not shine; return o
     def card(loc, size, bright, at=(1.3, 0, .6)): area(loc, size, bright * math.pi * size[0] * size[1], at, shine=True)     # seen only as a reflection
     area((1.3, -.6, 5.4), (6.0, 2.4), 520); area((1.0, -7.5, 4.6), (9.0, 2.0), 520); area((8.5, -1.0, 2.6), (3.4, 1.6), 260); area((-5.5, -2.0, 3.2), (3.2, 1.8), 220, col=(.92, .95, 1)); area((1.3, 7.0, 3.6), (8, 1.8), 260, col=(.92, .95, 1))
-    card((1.2, -.4, 5.4), (5.4, 2.0), 1.5); card((1.2, -8.0, 3.0), (9.0, 1.1), 1.3); card((8.8, -.5, 2.2), (3.6, .9), 1.5); card((-6.5, -.8, 2.6), (3.6, 1.0), 1.1); card((1.2, 8.0, 3.0), (9.0, 1.2), 1.1)
+    k = 1.5 if dark else 1; card((1.2, -.4, 5.4), (5.4, 2.0), 1.5 * k); card((1.2, -8.0, 3.0), (9.0, 1.1), 1.3 * k); card((8.8, -.5, 2.2), (3.6, .9), 1.5 * k); card((-6.5, -.8, 2.6), (3.6, 1.0), 1.1 * k); card((1.2, 8.0, 3.0), (9.0, 1.2), 1.1 * k)
 
 if __name__ == "__main__":
-    file, out, view, n = sys.argv[sys.argv.index("--") + 1:][:4]; more = sys.argv[sys.argv.index("--") + 5:]; reset(); car(file, 'clay' in more); lights(view); sc = bpy.context.scene; sc.cycles.samples = int(n)
+    file, out, view, n = sys.argv[sys.argv.index("--") + 1:][:4]; more = sys.argv[sys.argv.index("--") + 5:]; reset(); car(file, 'clay' in more); lights(view, 'dark' in more); sc = bpy.context.scene; sc.cycles.samples = int(n)
     c, a, l, size = VIEWS[view]; sc.render.resolution_x, sc.render.resolution_y = size; sc.render.resolution_percentage = int(more[0]) if more else 100
     bpy.ops.mesh.primitive_plane_add(size=30, location=(1.3, 0, 0)); bpy.context.object.is_shadow_catcher = True
     k = bpy.data.cameras.new("c"); k.lens = l; o = bpy.data.objects.new("c", k); sc.collection.objects.link(o); o.location = c; o.rotation_euler = (Vector(a) - Vector(c)).to_track_quat('-Z', 'Y').to_euler(); sc.camera = o

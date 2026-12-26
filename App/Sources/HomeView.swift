@@ -43,12 +43,9 @@ struct HomeView: View {
         Text(title).font(.app(.title3, .bold)).accessibilityAddTraits(.isHeader).padding(.top, 6)
     }
 
-    /// The Blender picture comes in Phase 5. Until then a symbol keeps its place.
     private var car: some View {
         VStack(alignment: .leading, spacing: 14) {
-            LinearGradient(colors: [Color(light: 0xF6F6F3, dark: 0x343A46), Color(light: 0xE4E8F0, dark: 0x20242D)], startPoint: .top, endPoint: .bottom)
-                .aspectRatio(1.5, contentMode: .fit)
-                .overlay { Image(systemName: "car.side.fill").resizable().scaledToFit().foregroundStyle(Color.brand).padding(.horizontal, 64).accessibilityHidden(true) }
+            CarPicture(car: Car.with(id: chosen))
                 .overlay(alignment: .topLeading) { status.padding(12) }
                 .clipShape(.rect(cornerRadius: 26, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {

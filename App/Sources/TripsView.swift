@@ -34,6 +34,7 @@ struct TripRow: View {
 struct TripsView: View {
     @Environment(TripLibrary.self) private var library
     @Query(sort: \Trip.start, order: .reverse) private var trips: [Trip]
+    @AppStorage(CarChoice.key) private var chosen = Car.standard.id
     @State private var search = ""
     @State private var path: [UUID] = []
 
@@ -47,8 +48,11 @@ struct TripsView: View {
         NavigationStack(path: $path) {
             Group {
                 if trips.isEmpty {
-                    ContentUnavailableView("No Trips Yet", systemImage: "point.topleft.down.to.point.bottomright.curvepath",
-                                           description: Text("Trips of at least 500 m and 2 minutes appear here."))
+                    VStack(spacing: 0) {
+                        CarSide(car: Car.with(id: chosen)).padding(.horizontal, 40).padding(.top, 24)
+                        ContentUnavailableView("No Trips Yet", systemImage: "point.topleft.down.to.point.bottomright.curvepath",
+                                               description: Text("Trips of at least 500 m and 2 minutes appear here."))
+                    }
                 } else { list }
             }
             .background(Color.canvas)
@@ -65,6 +69,9 @@ struct TripsView: View {
     private var list: some View {
         let months = Dictionary(grouping: found) { Calendar.current.dateInterval(of: .month, for: $0.start)?.start ?? $0.start }
         return List {
+            if search.isEmpty {
+                CarSide(car: Car.with(id: chosen)).listRowInsets(.init(top: 0, leading: 20, bottom: 0, trailing: 20)).listRowSeparator(.hidden).listRowBackground(Color.canvas)
+            }
             ForEach(months.keys.sorted(by: >), id: \.self) { month in
                 let mine = months[month] ?? []
                 HStack(alignment: .firstTextBaseline) {
@@ -111,7 +118,7 @@ struct TripDetailView: View {
                     .frame(maxWidth: .infinity, minHeight: 400).background(Color.tint)
                 } else { map }
                 VStack(alignment: .leading, spacing: 20) {
-                    heading
+                    title
                     numbers
                     if let summary = info?.summary {
                         Divider().overlay(Color.hairline)
@@ -191,7 +198,14 @@ struct TripDetailView: View {
                 }
             }
             if let a = pieces.first?.points.first { Marker("Start", systemImage: "flag.fill", coordinate: .init(a)).tint(.green) }
-            if let b = pieces.last?.points.last { Marker("End", systemImage: "flag.checkered", coordinate: .init(b)).tint(Color.brand) }
+            if let b = pieces.last?.points.last {
+                if Car.with(id: info?.car).hasPicture {
+                    // The car stands where the trip ended, pointing the way it came in. The map always has north on top.
+                    Annotation("End", coordinate: .init(b), anchor: .center) {
+                        Image("Car/top").resizable().scaledToFit().frame(height: 46).rotationEffect(.degrees(heading)).accessibilityHidden(true)
+                    }
+                } else { Marker("End", systemImage: "flag.checkered", coordinate: .init(b)).tint(Color.brand) }
+            }
         }
         .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
         .safeAreaPadding(.top, 100)     // the trip stays clear of the buttons
@@ -199,7 +213,12 @@ struct TripDetailView: View {
         .frame(height: 420)
     }
 
-    private var heading: some View {
+    private var heading: Double {
+        guard let end = pieces.last?.points, let b = end.last, let a = end.last(where: { $0.distance(to: b) > 8 }) ?? end.first else { return 0 }
+        return a.direction(to: b)
+    }
+
+    private var title: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(trip.title).font(.app(.title, .bold)).accessibilityAddTraits(.isHeader)
             Text("\(trip.start.formatted(.dateTime.weekday(.wide).day().month(.wide))), \((trip.start..<max(trip.start, trip.end)).formatted(date: .omitted, time: .shortened))")

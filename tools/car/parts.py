@@ -176,11 +176,12 @@ def build_parts():
     logo('front', LOGO_F, .0590, -.006, 'logo'); logo('rear', LOGO_R, .0500, -.002, 'logo')
     # plates, left blank
     for kind, z0 in (('front', PLATE_F), ('rear', PLATE_R)):
-        u, w = np.meshgrid(np.linspace(-.25, .25, 9), np.linspace(-.058, .058, 3)); s = 1 if kind == 'front' else -1; x = s * float((s * surface(kind, np.abs(u), z0 + w)[..., 0]).max()) + s * .007   # flat, and clear of the body everywhere
-        for g, m, h in ((1.0, 'platerim', 0), (.965, 'plate', .002)): sheet('plate', m, np.stack([np.full(u.shape, x + s * h), u * g, z0 + w * (g if g == 1 else .90)], -1), False)
+        u, w = np.meshgrid(np.linspace(-.25, .25, 17), np.linspace(-.058, .058, 5)); s = 1 if kind == 'front' else -1; on = s * surface(kind, np.abs(u), z0 + w)[..., 0]
+        lean = np.polyfit(w[:, 8], on[:, 8], 1)[0]; bent = on[2, 8] + lean * w + .55 * (on[2] - on[2, 8])[None]; x = s * (bent + (on - bent).max() + .004)     # leans and bends with the body, touching it
+        for g, m, h in ((1.0, 'platerim', 0), (.965, 'plate', .002)): sheet('plate', m, np.stack([x + s * h, u * g, z0 + w * (g if g == 1 else .90)], -1), False)
     # handles
     for x0, z0, w in HANDLES:
-        X = np.linspace(-w, w, 24); S = surface('side', x0 + X, np.full(24, z0 - .025 * X), -.016 + .020 * (np.abs(X) / w) ** 4); r = .0135 * (1 - .35 * (np.abs(X) / w) ** 3); G = tube(S, r, 14); G[..., 1] = S[:, None, 1] + (G[..., 1] - S[:, None, 1]) * .7; sheet('handle', 'paint', G, closed=True)
+        X = np.linspace(-w, w, 24); S = surface('side', x0 + X, np.full(24, z0 - .025 * X), 0); S[:, 1] = np.interp(X, [-w, w], S[[0, -1], 1]) - .004 + .021 * (1 - (np.abs(X) / w) ** 4); r = .0135 * (1 - .35 * (np.abs(X) / w) ** 3); G = tube(S, r, 14); G[..., 1] = S[:, None, 1] + (G[..., 1] - S[:, None, 1]) * .7; sheet('handle', 'paint', G, closed=True)
     # mirrors
     G = blob((1.872, .955, 1.012), (.062, .112, .066), 2.7); G[..., 0] += (G[..., 1] - .955) * -.18; G[..., 2] += np.maximum(0, G[..., 0] - 1.872) * -.25; sheet('mirror', 'gloss', G, closed=True); sheet('foot', 'gloss', tube([(1.905, .770, .945), (1.90, .82, .950), (1.885, .875, .962), (1.875, .90, .975)], (.030, .024, .022, .024), 14), closed=True)
     # roof spoiler: a wedge that carries the roof line on over the window. Seen from above it curves forward to the sides
