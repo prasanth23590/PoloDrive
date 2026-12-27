@@ -9,7 +9,7 @@ public enum EndReason: String, Codable, Sendable { case stopped, disconnected, s
 /// so it behaves the same in the car, after a crash and in a test.
 public struct TripState: Equatable, Sendable {
     public enum Phase: Equatable, Sendable { case idle, recording, ending(since: Date) }
-    public enum Signal: Equatable, Sendable { case start(TripSource), end(TripSource), tick }
+    public enum Signal: Equatable, Sendable { case start(TripSource), end(TripSource), carLeft, tick }
     public enum Effect: Equatable, Sendable { case begin(TripSource, at: Date), finish(at: Date, EndReason) }
 
     /// CarPlay may drop and come back within this time without splitting the trip.
@@ -23,6 +23,8 @@ public struct TripState: Equatable, Sendable {
     /// When the car was last seen driving, or the start of the trip.
     private var lastMovement = Date.distantPast
     private var lastFix: LocationSample?
+    /// The end is only a guess, because sound left the car. Calls and headphones do that too, so driving on takes it back.
+    public private(set) var isGuessing = false
 
     public init() {}
 
@@ -45,14 +47,21 @@ public struct TripState: Equatable, Sendable {
             effects.append(.begin(source, at: now))
         case (.start, .ending):
             phase = .recording
+            isGuessing = false
         case (.end(.manual), .recording):
             effects.append(finish(at: now, .stopped))
         case (.end(.manual), .ending(let since)):
             effects.append(finish(at: since, .disconnected))
         case (.end, .recording):
             phase = .ending(since: now)
+        case (.carLeft, .recording):
+            phase = .ending(since: now)
+            isGuessing = true
+        case (.end, .ending) where isGuessing:
+            isGuessing = false
         case (.start, .recording), (.end, .idle), (.end, .ending), (.tick, _):
             break
+        case (.carLeft, _): break
         }
         return effects
     }
@@ -64,6 +73,7 @@ public struct TripState: Equatable, Sendable {
         // Two good fixes in a row, because a parked phone can report a single wild one.
         guard let lastFix, Self.isDriving(fix), Self.isDriving(lastFix), fix.time > lastMovement else { return }
         lastMovement = fix.time
+        if isGuessing { phase = .recording; isGuessing = false }
     }
 
     private static func isDriving(_ fix: LocationSample) -> Bool { fix.isUsable && fix.speed >= driving }
@@ -78,6 +88,7 @@ public struct TripState: Equatable, Sendable {
 
     private mutating func finish(at time: Date, _ reason: EndReason) -> Effect {
         phase = .idle
+        isGuessing = false
         lastFix = nil
         return .finish(at: time, reason)
     }

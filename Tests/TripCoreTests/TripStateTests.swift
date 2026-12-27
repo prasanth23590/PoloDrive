@@ -61,6 +61,43 @@ final class TripStateTests: XCTestCase {
         XCTAssertEqual(s.phase, .recording)
     }
 
+    func testSoundLeavingAStandingCarEndsTheTripThere() {
+        // The End Trip automation did not run, but sound no longer goes to the car.
+        var s = recording()
+        s.add(fix(290, speed: 6)); s.add(fix(291, speed: 5)); s.add(fix(292, speed: 0))
+        XCTAssertEqual(s.handle(.carLeft, at: at(300)), [])
+        XCTAssertTrue(s.isGuessing)
+        for i in 301...470 { s.add(fix(Double(i), speed: 1.4)) }       // walking away
+        XCTAssertEqual(s.handle(.tick, at: at(481)), [.finish(at: at(300), .disconnected)])
+    }
+
+    func testSoundLeavingAMovingCarEndsNothing() {
+        // A phone call or headphones.
+        var s = recording()
+        _ = s.handle(.carLeft, at: at(300))
+        s.add(fix(301, speed: 12)); s.add(fix(302, speed: 12))
+        XCTAssertEqual(s.phase, .recording)
+        XCTAssertFalse(s.isGuessing)
+        XCTAssertEqual(s.handle(.tick, at: at(490)), [])
+    }
+
+    func testSoundComingBackContinuesTheTrip() {
+        var s = recording()
+        _ = s.handle(.carLeft, at: at(300))
+        XCTAssertEqual(s.handle(.start(.shortcut), at: at(400)), [])
+        XCTAssertEqual(s.handle(.tick, at: at(500)), [])
+        XCTAssertEqual(s.phase, .recording)
+    }
+
+    func testARealEndSignalIsNotUndoneByDrivingOn() {
+        var s = recording()
+        _ = s.handle(.carLeft, at: at(300))
+        _ = s.handle(.end(.shortcut), at: at(302))
+        s.add(fix(303, speed: 12)); s.add(fix(304, speed: 12))
+        XCTAssertFalse(s.isGuessing)
+        XCTAssertEqual(s.handle(.tick, at: at(483)), [.finish(at: at(300), .disconnected)])
+    }
+
     func testStopButtonEndsAtOnce() {
         var s = recording(source: .manual)
         XCTAssertEqual(s.handle(.end(.manual), at: at(100)), [.finish(at: at(100), .stopped)])

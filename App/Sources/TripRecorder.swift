@@ -123,7 +123,7 @@ final class TripRecorder: NSObject {
         }
         // Remembered on disk, so that a trip that is cut off now still ends at the right moment.
         var since: Date?
-        if case .ending(let date) = state.phase { since = date }
+        if case .ending(let date) = state.phase, !state.isGuessing { since = date }
         if var info = current, info.endingSince != since {
             info.endingSince = since
             current = info
@@ -235,6 +235,7 @@ final class TripRecorder: NSObject {
                 guard !Task.isCancelled, let self else { return }
                 self.write()
                 self.saveEnergy()
+                self.audioRouteChanged()     // iOS does not always tell a background app
                 self.handle(.tick)
             }
         }
@@ -344,12 +345,14 @@ final class TripRecorder: NSObject {
         guardian.startMonitoring(for: region)
     }
 
-    /// CarPlay connecting shows in where sound goes, if the app happens to be running. Its end is not used: sound also moves for calls and headphones.
+    /// CarPlay connecting shows in where sound goes, if the app happens to be running. Its end counts only if the car then stays put.
     private func audioRouteChanged() {
         let now = Self.carPlayInUse
         guard now != carConnected else { return }
         carConnected = now
         log.add("AUDIO \(now ? "goes to" : "left") the car")
+        // Stands in for the End Trip automation. If the car drives on, it was only a call or headphones.
+        if !now, current != nil { return handle(.carLeft) }
         guard now, DriveWatch(since: .now, stoppedByHand: stoppedByHand).verdict(at: .now) != .notDriving else { return }
         start(.shortcut)
     }

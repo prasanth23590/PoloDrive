@@ -47,7 +47,8 @@ GPS alone means no signal (a tunnel, a basement).
   to 90 seconds. A trip starts only if GPS sees the car drive (`DriveWatch`), so no parked phone can start one. Marked as detected.
 - This also covers standing for 10 minutes with CarPlay connected: the trip ends, and driving on starts a new one.
 - After Stop by hand nothing starts by itself for 30 minutes. A CarPlay automation still does.
-- Sound going to `.carAudio` starts a trip if the app is running. Sound leaving the car ends nothing, because calls and headphones move it too.
+- Sound going to `.carAudio` starts a trip if the app is running. Sound leaving the car ends the trip
+  after 3 minutes unless the car drives on, because calls and headphones move sound too. (First drives: the End Trip automation never ran.)
 - "I wasn't driving" keeps the trip but does not count it.
 
 ## Phases
