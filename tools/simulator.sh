@@ -39,7 +39,8 @@ open_app -intent start; sleep 15; snap drive
 xcrun simctl launch "$UDID" com.apple.Preferences > /dev/null      # the app goes to the background
 sleep 55; stop; echo "ended in the middle"; sleep 14
 xcrun simctl launch "$UDID" "$BID" > /dev/null; sleep 65; snap drive-after-kill
-open_app -intent end; sleep 6; snap drive-saved
+open_app -intent end
+for _ in $(seq 30); do grep -q SAVED "$DATA/state.log" && break; sleep 2; done; sleep 2; snap drive-saved     # a slow Mac needs a while to open the app
 xcrun simctl location "$UDID" clear
 DATA="$(xcrun simctl get_app_container "$UDID" "$BID" data)/Library/Application Support/PoloDrive"
 cp "$DATA/state.log" drive.log; cat drive.log; cat "$DATA"/Trips/*/trip.json; echo
