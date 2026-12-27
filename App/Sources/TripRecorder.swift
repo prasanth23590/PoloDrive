@@ -56,7 +56,7 @@ final class TripRecorder: NSObject {
         self.library = library
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        manager.desiredAccuracy = kCLLocationAccuracyBest
         manager.activityType = .automotiveNavigation
         manager.pausesLocationUpdatesAutomatically = false
         guardian.delegate = self
@@ -213,13 +213,15 @@ final class TripRecorder: NSObject {
     // MARK: sensors
 
     private func startSensors() {
+        lastPowerLine = .distantPast
+        saveEnergy()
         manager.allowsBackgroundLocationUpdates = true
         manager.showsBackgroundLocationIndicator = true
         // iOS accepts a new session only from the foreground. With "Always" access it is not needed.
         if UIApplication.shared.applicationState != .background { background = CLBackgroundActivitySession() }
         manager.startUpdatingLocation()
         if sensors.isDeviceMotionAvailable {
-            sensors.deviceMotionUpdateInterval = 1.0 / 25
+            sensors.deviceMotionUpdateInterval = motionInterval
             sensors.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
                 guard let data else { return }
                 MainActor.assumeIsolated { self?.add(data) }
@@ -232,9 +234,35 @@ final class TripRecorder: NSObject {
                 try? await Task.sleep(for: .seconds(15))
                 guard !Task.isCancelled, let self else { return }
                 self.write()
+                self.saveEnergy()
                 self.handle(.tick)
             }
         }
+    }
+
+    @ObservationIgnored private var lastPowerLine = Date.distantPast
+    @ObservationIgnored private var lastWork = 0.0
+    private var isHot: Bool { [.serious, .critical].contains(ProcessInfo.processInfo.thermalState) }
+    /// Slower in a hot phone, but still often enough to show that the app is running.
+    private var motionInterval: TimeInterval { isHot ? 1.0 / 5 : 1.0 / 25 }
+
+    /// Apple: the navigation accuracy is for a phone that is plugged in, because it needs more power. A hot phone gets the plain one too.
+    private func saveEnergy() {
+        let plugged = [.charging, .full].contains(UIDevice.current.batteryState)
+        let accuracy = plugged && !isHot ? kCLLocationAccuracyBestForNavigation : kCLLocationAccuracyBest
+        if manager.desiredAccuracy != accuracy { manager.desiredAccuracy = accuracy }
+        if sensors.isDeviceMotionActive, sensors.deviceMotionUpdateInterval != motionInterval { sensors.deviceMotionUpdateInterval = motionInterval }
+        guard Date.now.timeIntervalSince(lastPowerLine) >= 300 else { return }
+        // How much of the processor this app itself has used, to tell its share from that of maps and CarPlay.
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        let work = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+        let share = lastPowerLine == .distantPast ? "" : String(format: ", this app %.1f %% of one core", (work - lastWork) / Date.now.timeIntervalSince(lastPowerLine) * 100)
+        let heat = switch ProcessInfo.processInfo.thermalState { case .nominal: "normal"; case .fair: "warm"; case .serious: "hot"; case .critical: "very hot"; @unknown default: "?" }
+        let screen = UIApplication.shared.applicationState == .active ? "app on screen" : "app in background"
+        log.add("POWER battery \(battery), phone \(heat), \(screen), GPS \(accuracy == kCLLocationAccuracyBest ? "normal" : "navigation")\(share)")
+        lastPowerLine = .now
+        lastWork = work
     }
 
     private func stopSensors() {
